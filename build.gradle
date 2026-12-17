@@ -42,9 +42,10 @@ description "AnatQC Plugin for XNAT 1.8"
 // TODO: This provides access to all of these repositories for dependency resolution.
 repositories {
     mavenLocal()
+    mavenCentral()
+    gradlePluginPortal()
     maven { url "https://nrgxnat.jfrog.io/nrgxnat/libs-release" }
     maven { url "https://nrgxnat.jfrog.io/nrgxnat/libs-snapshot" }
-    mavenCentral()
 }
 
 // TODO: This defines a dependency package, specifically the XNAT NRG parent pom, which specifies
