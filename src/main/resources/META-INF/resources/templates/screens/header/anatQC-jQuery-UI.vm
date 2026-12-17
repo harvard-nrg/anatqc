@@ -3,11 +3,11 @@
 
   These were previously loaded from code.jquery.com and cdn.jsdelivr.net, which newer
   XNAT releases block via Content-Security-Policy. The assets now live under
-  src/main/resources/META-INF/resources/{scripts,style}/boldqc/ and are served from the
+  src/main/resources/META-INF/resources/{scripts,style}/{assessor}/ and are served from the
   XNAT web app root, so they are same-origin and satisfy the CSP.
 
   Note: jquery-ui.min.css resolves its icon sprites relative to itself
-  (style/boldqc/jquery-ui-1.12.1/images/), so the CSS and its images directory must be
+  (style/{assessor}/jquery-ui-1.12.1/images/), so the CSS and its images directory must be
   kept together when moving these files.
 -->
 <script type="text/javascript" src="$content.getURI('/scripts/anatqc/jquery-ui-1.12.1/jquery-ui.min.js')"></script>
