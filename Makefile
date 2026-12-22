@@ -1,12 +1,13 @@
+.PHONY: init dist publish clean
+
 init:
-	pip install pipenv --upgrade
-	pipenv install --dev --skip-lock
-test:
-	pipenv run py.test tests/test.py
-dist:
-	python setup.py sdist bdist_wheel --universal
-publish:
-	pip install 'twine>=1.5.0' wheel setuptools
-	python setup.py sdist bdist_wheel --universal
-	twine upload dist/*.whl
-	rm -fr build dist .egg anatqc.egg-info
+	pip install --upgrade build twine
+
+dist: clean
+	python -m build
+
+publish: dist
+	twine upload dist/*
+
+clean:
+	rm -fr build dist *.egg-info

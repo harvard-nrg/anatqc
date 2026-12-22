@@ -10,10 +10,15 @@ import shutil
 import zipfile
 import logging
 import numpy as np
+import pyarrow.parquet as pq
 from lxml import etree
 from anatqc.bids import BIDS
 
 logger = logging.getLogger(__name__)
+
+# MRIQC writes the image quality metrics to a single row parquet file sitting
+# alongside a json file describing its columns and MRIQC provenance
+IQMS_SUFFIX = '+iqms.parquet'
 
 MRIQC_METRICS = [
     'cjv', 'cnr', 'efc', 'fber', 
@@ -185,16 +190,8 @@ class Report:
         etree.SubElement(root, 'session_label').text = T1w_ds['experiment']
         # add <mriqc> element
         mriqc_elm = etree.SubElement(root, 'mriqc')
-        fname = os.path.join(
-            self.dirs['mriqc'],
-            self.sub,
-            self.ses,
-            'anat',
-            basename + '.json'
-        )
         floatfmt = '{:.5f}'.format
-        with open(fname) as fo:
-            mriqc = json.load(fo)
+        mriqc = self.iqms(basename)
         for metric in MRIQC_METRICS:
             value = mriqc[metric]
             if isinstance(value, float):
@@ -272,11 +269,61 @@ class Report:
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             shutil.copyfile(src, dest)
 
+    def iqms(self, basename):
+        '''
+        Read the MRIQC image quality metrics.
+
+        MRIQC writes the metrics to a parquet file holding a single row, one
+        column per metric, replacing the json file written by older versions.
+
+        :param basename: BIDS basename of the T1w scan
+        :type basename: str
+        :returns: Mapping of metric name to value
+        :rtype: dict
+        '''
+        fname = os.path.join(
+            self.dirs['mriqc'],
+            self.sub,
+            self.ses,
+            'anat',
+            basename + IQMS_SUFFIX
+        )
+        if not os.path.exists(fname):
+            raise FileNotFoundError(fname)
+        logger.info('reading mriqc iqms from %s', fname)
+        table = pq.read_table(fname)
+        if table.num_rows != 1:
+            raise AssessmentError(
+                f'expected a single row of mriqc iqms in {fname}, '
+                f'found {table.num_rows}'
+            )
+        # as_py() returns native python ints and floats, which keeps the
+        # formatting of every metric identical to the older json file
+        iqms = {
+            name: table.column(name)[0].as_py()
+            for name in table.column_names
+        }
+        missing = [metric for metric in MRIQC_METRICS if metric not in iqms]
+        if missing:
+            raise AssessmentError(
+                f'mriqc iqms {fname} is missing {len(missing)} expected '
+                f'metric(s) {missing}'
+            )
+        logger.debug('read %s mriqc iqm(s)', len(iqms))
+        return iqms
+
     def datasource(self, task):
         basename = os.path.basename(self.dirs[task])
         sidecar = os.path.join(self.dirs[task], 'logs', basename + '.json')
         if task == 'vnav':
-            sidecar = sidecar.replace('_T1vnav.json', '_split-1_T1vnav.json')
+            # the split numbers assigned by dcm2niix do not start at any fixed
+            # value, so the lowest numbered split has to be discovered
+            split = BIDS.first_split(sidecar)
+            if not split:
+                raise FileNotFoundError(
+                    f'could not find a split vnav json sidecar alongside {sidecar}'
+                )
+            sidecar = split
         if not os.path.exists(sidecar):
             raise FileNotFoundError(sidecar)
         with open(sidecar) as fo:

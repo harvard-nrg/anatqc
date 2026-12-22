@@ -7,12 +7,12 @@ from anatqc.bids import BIDS
 logger = logging.getLogger(__name__)
 
 class Task(tasks.BaseTask):
-    def __init__(self, sub, ses, run, bids, outdir, tempdir=None, pipenv=None):
+    def __init__(self, sub, ses, run, bids, outdir, tempdir=None, venv=None):
         self._sub = sub
         self._ses = ses
         self._run = run
         self._bids = bids
-        super().__init__(outdir, tempdir, pipenv)
+        super().__init__(outdir, tempdir, venv)
 
     def build(self):
         self._command = [
@@ -37,9 +37,9 @@ class Task(tasks.BaseTask):
             self._outdir,
             'participant'
         ])
-        if self._pipenv:
-            os.chdir(self._pipenv)
-            self._command[:0] = ['pipenv', 'run']
+        if self._venv:
+            os.chdir(self._venv)
+            self._command[:0] = ['mamba', 'run', '-p', self._venv]
         logdir = self.logdir()
         # copy json sidecar into output logs directory
         #sidecar = BIDS.sidecar_for_image(self._infile)

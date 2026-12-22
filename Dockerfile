@@ -1,184 +1,98 @@
-FROM rockylinux:8
+FROM nipreps/mriqc:26.1.1
 
-# install useful (but not entirely necessary) things
-RUN dnf install -y git vim
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+                    binutils \
+                    bzip2 \
+                    ca-certificates \
+                    curl \
+                    unzip && \
+    apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
-# install some things
-RUN dnf install -y python3 python3-devel redhat-lsb ca-certificates
+# Some baseline tools; bc is needed for FreeSurfer, so don't drop it
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+                    bc \
+                    ca-certificates \
+                    curl \
+                    libgomp1 \
+                    libquadmath0 \
+                    libopenblas0-openmp \
+                    lsb-release \
+                    netbase \
+                    perl \
+                    tcsh \
+                    xvfb && \
+    apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
-# set python to python3
-RUN alternatives --set python /usr/bin/python3
+# FreeSurfer 7.3.2
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+                    libfontconfig \
+                    libxcb-xinput0 \
+                    libxcb-xinerama0 \
+                    libxcb-cursor0 \
+                    libxkbcommon-x11-0 \
+                    libxcb-icccm4 \
+                    libxcb-image0 \
+                    libxcb-keysyms1 \
+                    libxcb-randr0 \
+                    libxcb-render-util0 \
+                    libxcb-shape0 \
+                    libglu1-mesa \
+                    libxcb-xkb1 \
+                    libxrender1 \
+                    libglib2.0-0 \
+                    libgomp1 && \
+    apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
-# install pipenv
-RUN pip3 install pipenv==2021.5.29
+COPY docker/files/freesurfer7.3.2-exclude.txt /usr/local/etc/freesurfer7.3.2-exclude.txt
+RUN curl -sSL https://surfer.nmr.mgh.harvard.edu/pub/dist/freesurfer/7.3.2/freesurfer-linux-ubuntu22_amd64-7.3.2.tar.gz \
+     | tar zxv --no-same-owner -C /opt --exclude-from=/usr/local/etc/freesurfer7.3.2-exclude.txt
+RUN ldconfig
 
-# create a home directory for templateflow and mriqc cache
-RUN mkdir -p /home/anatqc
-ENV HOME=/home/anatqc
-
-# install freesurfer
-ARG FS_PREFIX=/sw/apps/freesurfer/
-ARG FS_URI="https://www.dropbox.com/scl/fi/4ywecq1m21zce9aq4tp8y/freesurfer-Linux-centos6_x86_64-stable-pub-v6.0.1.tar.gz?rlkey=24uvi74bcaxtoixv4zygvqxgn&st=dr49yk40&dl=0"
-RUN mkdir -p ${FS_PREFIX}
-RUN curl -L -s "${FS_URI}" | tar -C "${FS_PREFIX}" -xzf - \
-  --strip-components=1 \
-  --exclude="freesurfer/diffusion" \
-  --exclude="freesurfer/docs" \
-  --exclude="freesurfer/fsfast" \
-  --exclude="freesurfer/lib/cuda" \
-  --exclude="freesurfer/matlab" \
-  --exclude="freesurfer/mni/share/man" \
-  --exclude="freesurfer/subjects/fsaverage_sym" \
-  --exclude="freesurfer/subjects/fsaverage3" \
-  --exclude="freesurfer/subjects/fsaverage4" \
-  --exclude="freesurfer/subjects/cvs_avg35" \
-  --exclude="freesurfer/subjects/cvs_avg35_inMNI152" \
-  --exclude="freesurfer/subjects/bert" \
-  --exclude="freesurfer/subjects/lh.EC_average" \
-  --exclude="freesurfer/subjects/rh.EC_average" \
-  --exclude="freesurfer/subjects/sample-*.mgz" \
-  --exclude="freesurfer/subjects/V1_average" \
-  --exclude="freesurfer/trctrain"
-RUN dnf install -y tcsh libgomp bc mesa-libGLU libXmu
-RUN dnf install -y epel-release
-RUN dnf install -y \
-  libpng12 perl perl-core ImageMagick glx-utils \
-  mesa-libGL mesa-libGLU-devel mesa-libGL-devel \
-  mesa-dri-drivers libXmu libXmu-devel libX11 \
-  libX11-devel libXt-devel xorg-x11-server-Xorg \
-  xorg-x11-server-Xvfb mesa-libxatracker xorg-x11-drivers \
-  xorg-x11-drv-vmware libXScrnSaver dbus GConf2
-
-# install mriqc into an isolated pipenv environment
-ARG MRIQC_VERSION="0.15.3"
-ARG MRIQC_PREFIX="/sw/apps/mriqc"
-ARG MRIQC_URI="git+https://github.com/poldracklab/mriqc.git@${MRIQC_VERSION}#egg=mriqc"
-RUN dnf groupinstall -y "Development Tools"
-RUN dnf install -y xorg-x11-server-Xvfb 
-RUN mkdir -p "${MRIQC_PREFIX}"
-ENV PIPENV_VENV_IN_PROJECT=1
-WORKDIR "${MRIQC_PREFIX}"
-RUN pipenv install --skip-lock \
-  "setuptools<58" \
-  "dipy" \
-  "jinja2" \
-  "matplotlib==2.2.2" \
-  "nibabel>=3.0.1,<4.0" \
-  "nilearn==0.7.1" \
-  "nipype~=1.4" \
-  "nitime" \
-  "niworkflows~=1.1" \
-  "numpy==1.15.4" \
-  "pandas==0.23.4" \
-  "pybids>=0.10.2" \
-  "PyYAML" \
-  "scikit-learn==0.19.1" \
-  "scipy==1.1.0" \
-  "seaborn" \
-  "statsmodels" \
-  "svgutils==0.3.1" \
-  "templateflow>=0.5.2" \
-  "toml" \
-  "traits==4.6.0" \
-  "xvfbwrapper"
-RUN pipenv install --skip-lock "${MRIQC_URI}"
-# matplotlib post setup: precache fonts and change backend to Agg
-RUN sed -i 's/\(backend *: \).*$/\1Agg/g' "$(pipenv run python -c 'import matplotlib; print(matplotlib.matplotlib_fname())')"
-# templateflow post setup: cache templates
-RUN pipenv run python -c "from templateflow import api as tfapi; \
-  tfapi.get('MNI152NLin2009cAsym', resolution=[1, 2], suffix='T1w', desc=None); \
-  tfapi.get('MNI152NLin2009cAsym', resolution=[1, 2], suffix='mask', desc=['brain', 'head']); \
-  tfapi.get('MNI152NLin2009cAsym', resolution=1, suffix='dseg', desc='carpet'); \
-  tfapi.get('MNI152NLin2009cAsym', resolution=1, suffix='probseg', label=['CSF', 'GM', 'WM']); \
-  tfapi.get('MNI152NLin2009cAsym', resolution=[1, 2], suffix='boldref')"
-# touch this directory to prevent mriqc check_latest from crashing
-RUN mkdir -p "${HOME}/.cache/mriqc"
-
-# install fsl
-ARG FSL_PREFIX="/sw/apps/fsl/"
-ARG FSL_URI="https://www.dropbox.com/scl/fi/3q2292enpxh5guy0rywsu/fsl-6.0.4-centos7_64.tar.gz?rlkey=eahcgw5uw3zdqyv8nns9gpkpn&st=mar6k2fu&dl=0"
-RUN dnf install -y libquadmath
-RUN mkdir -p "${FSL_PREFIX}"
-RUN curl -L -s "${FSL_URI}" | tar -C "${FSL_PREFIX}" -xzf - \
-  --strip-components=1
-
-# install afni
-ARG AFNI_PREFIX="/sw/apps/afni"
-ARG AFNI_URI="https://afni.nimh.nih.gov/pub/dist/bin/misc/@update.afni.binaries"
-RUN dnf install -y epel-release
-RUN dnf install -y curl tcsh python2-devel libpng15 motif
-RUN mkdir -p "${AFNI_PREFIX}"
-WORKDIR "${AFNI_PREFIX}"
-RUN curl -O "${AFNI_URI}"
-RUN tcsh @update.afni.binaries -package linux_centos_7_64 -do_extras -bindir "${AFNI_PREFIX}"
-
-# install ants
-ARG ANTS_PREFIX="/sw/apps/ants"
-ARG ANTS_URI="https://www.dropbox.com/scl/fi/vx73ic3swnfrqatbtkd6p/ANTs-Linux-centos5_x86_64-v2.2.0-0740f91.tar.gz?rlkey=5vgzi4z39ewsszillaoya65al&st=ze3svfwf&dl=0"
-RUN dnf install -y libGLw libGLU gsl
-RUN ln -s /usr/lib64/libgsl.so.23 /usr/lib64/libgsl.so.0
-RUN mkdir -p "${ANTS_PREFIX}"
-RUN curl -sSL "${ANTS_URI}" \
-  | tar -xzC "${ANTS_PREFIX}" --strip-components 1
-
-# install dcm2niix
-ARG D2N_PREFIX="/sw/apps/dcm2niix"
-ARG D2N_URI="https://github.com/rordenlab/dcm2niix/releases/download/v1.0.20200331/dcm2niix_lnx.zip"
-RUN dnf install -y unzip
-RUN mkdir -p "${D2N_PREFIX}"
-RUN curl -sL "${D2N_URI}" -o "/tmp/dcm2niix_lnx.zip"
-WORKDIR "${D2N_PREFIX}"
-RUN unzip "/tmp/dcm2niix_lnx.zip"
-RUN rm "/tmp/dcm2niix_lnx.zip"
-
-# install anatqc
-ARG AQC_PREFIX="/sw/apps/anatqc"
-ARG AQC_VERSION="0.6.2"
-RUN dnf install -y compat-openssl10
-RUN mkdir -p "${AQC_PREFIX}"
-ENV PIPENV_VENV_IN_PROJECT=1
-WORKDIR "${AQC_PREFIX}"
-RUN pipenv install anatqc=="${AQC_VERSION}"
-
-# freesurfer environment
-ENV FREESURFER_HOME="${FS_PREFIX}"
+# Simulate SetUpFreeSurfer.sh
 ENV OS="Linux" \
     FS_OVERRIDE=0 \
     FIX_VERTEX_AREA="" \
     FSF_OUTPUT_FORMAT="nii.gz" \
-    FREESURFER_HOME="${FREESURFER_HOME}" \
-    SUBJECTS_DIR="${FREESURFER_HOME}/subjects" \
-    FUNCTIONALS_DIR="${FREESURFER_HOME}/sessions" \
-    MNI_DIR="${FREESURFER_HOME}/mni" \
-    LOCAL_DIR="${FREESURFER_HOME}/local" \
-    MINC_BIN_DIR="${FREESURFER_HOME}/mni/bin" \
-    MINC_LIB_DIR="${FREESURFER_HOME}/mni/lib" \
-    MNI_DATAPATH="${FREESURFER_HOME}/mni/data"
-ENV PERL5LIB="${MINC_LIB_DIR}/perl5/5.8.5" \
-    MNI_PERL5LIB="${MINC_LIB_DIR}/perl5/5.8.5"
-ENV PATH="${FREESURFER_HOME}/bin:${FSFAST_HOME}/bin:${FREESURFER_HOME}/tktools:${MINC_BIN_DIR}:${PATH}"
+    FREESURFER_HOME="/opt/freesurfer"
+ENV SUBJECTS_DIR="$FREESURFER_HOME/subjects" \
+    FUNCTIONALS_DIR="$FREESURFER_HOME/sessions" \
+    MNI_DIR="$FREESURFER_HOME/mni" \
+    LOCAL_DIR="$FREESURFER_HOME/local" \
+    MINC_BIN_DIR="$FREESURFER_HOME/mni/bin" \
+    MINC_LIB_DIR="$FREESURFER_HOME/mni/lib" \
+    MNI_DATAPATH="$FREESURFER_HOME/mni/data" \
+    QT_QPA_PLATFORM_PLUGIN_PATH="$FREESURFER_HOME/lib/qt/plugins/platforms"
+ENV PERL5LIB="$MINC_LIB_DIR/perl5/5.8.5" \
+    MNI_PERL5LIB="$MINC_LIB_DIR/perl5/5.8.5" \
+    PATH="$FREESURFER_HOME/bin:$FREESURFER_HOME/tktools:$MINC_BIN_DIR:$PATH"
 
-# fsl environment
-ENV FSLDIR="${FSL_PREFIX}"
-ENV FSLGECUDAQ="cuda.q" \
-    FSLMULTIFILEQUIT="TRUE" \
-    FSLOUTPUTTYPE="NIFTI_GZ" \
-    FSLWISH="${FSLDIR}/bin/fslwish" \
-    FSLTCLSH="${FSLDIR}/bin/fsltclsh" \
-    FSLMACHINELIST="" \
-    FSLREMOTECALL="" \
-    FSLLOCKDIR=""
-ENV PATH="${FSLDIR}/bin:${PATH}"
+# install miniforge
+ARG MFG_PREFIX="/sw/miniforge"
+WORKDIR /tmp
+RUN --mount=type=cache,target=/dl,sharing=locked \
+  if [ ! -s "/dl/miniforge-$(uname -m).sh" ]; then \
+    curl -fsSL -o "/dl/miniforge-$(uname -m).sh.part" \
+     "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-$(uname -m).sh" && \
+    mv "/dl/miniforge-$(uname -m).sh.part" "/dl/miniforge-$(uname -m).sh"; \
+  fi && \
+  bash "/dl/miniforge-$(uname -m).sh" -b -p "${MFG_PREFIX}"
+ENV PATH="${MFG_PREFIX}/bin:${PATH}"
+RUN conda install -y -n base mamba
 
-# afni environment
-ENV PATH="${AFNI_PREFIX}:${PATH}"
+# install anatqc
+ARG AQC_PREFIX="/sw/apps/anatqc"
+ARG AQC_ENV_PREFIX="${AQC_PREFIX}/.venv"
+RUN mkdir -p "${AQC_PREFIX}"
+COPY . "${AQC_PREFIX}"
+WORKDIR "${AQC_PREFIX}"
+RUN ln -s /usr/lib/os-release /etc/system-release
+RUN mamba create -y -p "${AQC_ENV_PREFIX}" python=3.13
+RUN mamba run -p "${AQC_ENV_PREFIX}" pip install dcm2niix .
 
-# ants environment
-ENV PATH="${ANTS_PREFIX}:${PATH}"
+# anatqc environment
+ENV PATH="${AQC_PREFIX}/.venv/bin:${PATH}"
 
-# dcm2niix environment
-ENV PATH="${D2N_PREFIX}:${PATH}"
-
-# configure entrypoint
-WORKDIR /sw/apps/anatqc
-ENTRYPOINT ["pipenv", "run", "anatQC.py"]
+ENTRYPOINT ["anatQC.py"]

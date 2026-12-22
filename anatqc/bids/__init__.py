@@ -1,7 +1,14 @@
 import os
 import re
 import sys
+import glob
 import json
+import logging
+
+logger = logging.getLogger(__name__)
+
+# the split number within a vNav BIDS JSON sidecar filename
+SPLIT = re.compile(r'_split-(\d+)_')
 
 class BIDS(object):
     def __init__(self, base, sub, ses=None):
@@ -32,8 +39,51 @@ class BIDS(object):
     
     @staticmethod
     def sidecar_for_image(image):
-        base = re.sub('\..*$', '', image)
+        base = re.sub(r'\..*$', '', image)
         return base + '.json'
+
+    @staticmethod
+    def first_split(sidecar):
+        '''
+        Return the vNav BIDS JSON sidecar carrying the lowest split number.
+
+        A vNav series is split into one sidecar per navigator volume. The split
+        numbers come from the DICOM series and do not start at any fixed value,
+        so the first split is found by globbing for every split and ordering
+        them numerically rather than by assuming where the numbering begins.
+
+        :param sidecar: Un-split JSON sidecar path
+        :type sidecar: str
+        :returns: First split JSON sidecar path, or ``None`` when there is none
+        :rtype: str
+        '''
+        dirname = os.path.dirname(sidecar)
+        basename = os.path.basename(sidecar)
+        root,ext = os.path.splitext(basename)
+        # the split is inserted ahead of the trailing BIDS modality e.g.,
+        # sub-X_ses-Y_run-1_T1vnav.json -> sub-X_ses-Y_run-1_split-15001_T1vnav.json
+        prefix,sep,mod = root.rpartition('_')
+        if not sep:
+            logger.error('could not find a bids modality in %s', basename)
+            return None
+        pattern = os.path.join(
+            glob.escape(dirname),
+            f'{prefix}_split-*_{mod}{ext}'
+        )
+        logger.debug('globbing for vnav sidecars %s', pattern)
+        splits = list()
+        for match in glob.iglob(pattern):
+            found = SPLIT.search(os.path.basename(match))
+            if found:
+                splits.append((int(found.group(1)), match))
+        if not splits:
+            logger.error('no vnav json sidecars found matching %s', pattern)
+            return None
+        splits.sort(key=lambda split: split[0])
+        logger.debug('found %s vnav sidecar(s)', len(splits))
+        number,sidecar = splits[0]
+        logger.debug('using split %s sidecar %s', number, sidecar)
+        return sidecar
 
     def derivatives_dir(self, name):
         parts = [
@@ -84,35 +134,35 @@ class BIDS(object):
             'filename': filename
         }
         # get extension
-        match = re.match('^.*(.dicom|.json|.nii|.nii.gz)$', filename)
+        match = re.match(r'^.*(.dicom|.json|.nii|.nii.gz)$', filename)
         result['ext'] = match.group(1) if match else None
         # get sub component
-        match = re.match('^sub-([^\W_]+).*\.(dicom|json|nii|nii.gz)$', filename)
+        match = re.match(r'^sub-([^\W_]+).*\.(dicom|json|nii|nii.gz)$', filename)
         result['sub'] = match.group(1) if match else None
         # get ses component
-        match = re.match('.*_ses-([^\W_]+).*\.(dicom|json|nii|nii.gz)$', filename)
+        match = re.match(r'.*_ses-([^\W_]+).*\.(dicom|json|nii|nii.gz)$', filename)
         result['ses'] = match.group(1) if match else None
         # get acq component
-        match = re.match('.*_acq-([^\W_]+).*\.(dicom|json|nii|nii.gz)$', filename)
+        match = re.match(r'.*_acq-([^\W_]+).*\.(dicom|json|nii|nii.gz)$', filename)
         result['acq'] = match.group(1) if match else None
         # get run component
-        match = re.match('.*_run-(\d+).*\.(dicom|json|nii|nii.gz)$', filename)
+        match = re.match(r'.*_run-(\d+).*\.(dicom|json|nii|nii.gz)$', filename)
         result['run'] = match.group(1) if match else None    
         # get rec component
-        match = re.match('.*_rec-(\d+).*\.(dicom|json|nii|nii.gz)$', filename)
+        match = re.match(r'.*_rec-(\d+).*\.(dicom|json|nii|nii.gz)$', filename)
         result['rec'] = match.group(1) if match else None
         # get ce component
-        match = re.match('.*_ce-(\d+).*\.(dicom|json|nii|nii.gz)$', filename)
+        match = re.match(r'.*_ce-(\d+).*\.(dicom|json|nii|nii.gz)$', filename)
         result['ce'] = match.group(1) if match else None
         # get defacemask component
-        match = re.match('.*(_defacemask)\.(dicom|json|nii|nii.gz)$', filename)
+        match = re.match(r'.*(_defacemask)\.(dicom|json|nii|nii.gz)$', filename)
         result['defacemask'] = True if match else None
         # get modality component
         if result['defacemask']:
-            match = re.match('.*_mod-([^\W_]+)_defacemask\.(dicom|json|nii|nii.gz)$', filename)
+            match = re.match(r'.*_mod-([^\W_]+)_defacemask\.(dicom|json|nii|nii.gz)$', filename)
             result['mod'] = match.group(1) if match else None
         else:
-            match = re.match('.*_([^\W_]+)\.(dicom|json|nii|nii.gz)$', filename)
+            match = re.match(r'.*_([^\W_]+)\.(dicom|json|nii|nii.gz)$', filename)
             result['mod'] = match.group(1) if match else None
         return result
 

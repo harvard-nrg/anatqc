@@ -64,26 +64,65 @@ singularity run -c --pwd /sw/apps/anatqc anatqc.sif \
     --xnat-upload
 ```
 
+### Configuration file
+AnatQC ships with a default configuration file that defines the scan notes and 
+scan types it should look for, how far back to look for a [vNav][], and the 
+expected [vNav][] acquisition counts for each protocol. Under most 
+circumstances you will not need to touch it.
+
+To use your own, pass `--config`. Note that `--config` is a top level argument, 
+so it belongs *before* the mode
+
+```bash
+singularity run -c --pwd /sw/apps/anatqc -B ${MY_CONFIG}:/tmp/anatqc.yaml anatqc.sif \
+    --config /tmp/anatqc.yaml \
+    tandem \
+    --label ${XNAT_SESSION_LABEL} \
+    --bids-dir ${BIDS_DIR}
+```
+
+The sections referenced by this guide are shown below
+
+```yaml
+anatqc:
+  # how many scans to look back from a T1w scan to find its vNav
+  vnav_lookback: 2
+  # hashtags matched against the XNAT scan note field
+  tags:
+    t1w:
+      - .*(^|\s)#t1w(?P<run>_\d+)?(\s|$).*
+    vnav:
+      - .*(^|\s)#t1w_move(?P<run>_\d+)?(\s|$).*
+  # scan types matched against the XNAT scan type field
+  types:
+    t1w:
+      - T1w_MPRvNav
+    vnav:
+      - T1w_vNavs
+```
+
 ## XNAT Integration
-### Tagging your scans
+### Finding your scans
 The [get][] mode of AnatQC is able to pull your data down from an [XNAT][] 
 installation and convert the data directly to [BIDS][]. For this to work, AnatQC 
 must have a way to automatically find your [T1w][] and optional [vNav][] scans.
+
+AnatQC can find your scans in one of two ways, which you choose with the 
+`--scan-selection` argument
+
+| `--scan-selection` | AnatQC looks at           | See                            |
+|--------------------|---------------------------|--------------------------------|
+| `note` (default)   | the XNAT scan note field  | [Tagging your scans][]         |
+| `type`             | the XNAT scan type field  | [Typing your scans][]          |
+
+### Tagging your scans
+This is the default behavior, selected with `--scan-selection note`.
 
 To identify your [T1w][] and [vNav][] scans, you must enter special *tags* into
 the note fields for those scans within [XNAT][]. You can add notes using the 
 `Edit` button located within the `Actions` box on the MR Session report screen, 
 or automate this using the [XNAT Scans API][]. The screenshot below shows a MR 
 Session report page with populated notes
-
-!!! note "Linking a `T1w` to its corresponding `vNav`"
-    While it is often the case that a `vNav` scan is exactly one or two scans 
-    before its corresponding `T1w` scan, it feels wrong to hardcode that 
-    assumption into AnatQC. For that reason, you are responsible for linking 
-    your `T1w` scan to its corresponding `vNav` by assigning matching run 
-    numbers when you are entering the tags. For example, a `vNav` scan with 
-    the tag `#T1w_MOVE_001` would correspond to the `T1w` scan with the tag
-    `#T1w_001`.
 
 ![XNAT Scan Note](images/xnat-scan-notes.png)
 
@@ -93,6 +132,91 @@ Below are more examples of MRI series descriptions and their corresponding notes
 |-------------|----------------------------|--------------------------------------------------|
 | `T1w`       | `ABCD_T1w_MPR_vNav`        | `#T1w_001, #T1w_002, ..., #T1w_N`                |
 | `vNav`      | `ABCD_T1w_MPR_vNav_setter` | `#T1w_MOVE_001, #T1w_MOVE_002, ..., #T1w_MOVE_N` |
+
+#### Linking a `T1w` to its corresponding `vNav`
+If your tags carry a numeric component, that number *is* the run number, and it 
+is what links a `T1w` scan to its `vNav`. For example, a `vNav` scan tagged 
+`#T1w_MOVE_001` corresponds to the `T1w` scan tagged `#T1w_001`
+
+| Note on `T1w` scan | Note on `vNav` scan | run |
+|--------------------|---------------------|-----|
+| `#T1w_001`         | `#T1w_MOVE_001`     | 1   |
+| `#T1w_002`         | `#T1w_MOVE_002`     | 2   |
+| `#T1w_999`         | `#T1w_MOVE_999`     | 999 |
+
+If your tags have *no* numeric component, AnatQC assigns run numbers by the 
+order in which the tagged scans appear within the session. The first `#T1w` 
+scan becomes run `1`, the second becomes run `2`, and so on. Because there is 
+no number to link them, an un-numbered `#T1w_MOVE` is instead linked to its 
+`T1w` by [looking back][] through the session
+
+| Note on `T1w` scan   | Note on `vNav` scan  | run |
+|----------------------|----------------------|-----|
+| first `#T1w`         | `#T1w_MOVE`          | 1   |
+| second `#T1w`        | `#T1w_MOVE`          | 2   |
+
+### Typing your scans
+Selected with `--scan-selection type`, this behavior ignores the scan note 
+field entirely and matches the XNAT scan *type* field instead. If your scan 
+types are already set consistently, there is nothing to tag by hand.
+
+The scan types that AnatQC should treat as a `T1w` or a `vNav` are listed in 
+the [configuration file][], and you are expected to edit them to match your own 
+protocol. Matching is exact, though it ignores letter case
+
+```yaml
+anatqc:
+  types:
+    t1w:
+      - T1w_MPRvNav
+    vnav:
+      - T1w_vNavs
+```
+
+Run numbers are assigned by the order in which the matching `T1w` scans appear 
+within the session, exactly as they are for un-numbered tags, and each `T1w` is 
+linked to its `vNav` by [looking back][] through the session.
+
+You may list as many scan types as you like under `t1w`. This is useful when a 
+session contains several flavors of `T1w` scan, only some of which have a 
+`vNav`. In the session below, runs `1` through `3` are processed without a 
+`vNav` and run `4` is processed with one
+
+| Scan | Scan Type      | AnatQC                   |
+|------|----------------|--------------------------|
+| 2    | `T1w_MEMPR`    | `T1w`, run 1             |
+| 3    | `T1w_CSx6`     | `T1w`, run 2             |
+| 4    | `T1w_MEMPR_4e` | `T1w`, run 3             |
+| 6    | `T1w_vNavs`    | `vNav` for run 4         |
+| 7    | `Localizer`    | ignored                  |
+| 8    | `T1w_MPRvNav`  | `T1w`, run 4             |
+
+### Looking back for a `vNav`
+When there is no run number to link a `T1w` scan to its `vNav`, AnatQC looks 
+back a fixed number of scans from the `T1w` scan. If the scan it lands on is 
+also a `vNav`, the two are linked. If it is not, the `T1w` scan is processed 
+without a `vNav`.
+
+AnatQC looks back two scans by default, which suits a Siemens vNav protocol 
+where the navigator series is followed by a derived series and then the `T1w` 
+itself. If your protocol is laid out differently, change `vnav_lookback` in the 
+[configuration file][]
+
+```yaml
+anatqc:
+  vnav_lookback: 2
+```
+
+!!! note "Numbered tags are not affected"
+    A tag with a numeric component always links by run number, never by 
+    looking back. If you have been using numbered tags such as `#T1w_001` and 
+    `#T1w_MOVE_001`, `vnav_lookback` has no effect on your data.
+
+AnatQC only ever looks backward. It runs on a `T1w` scan and reaches back for 
+that scan's `vNav`, so a `vNav` is not something you can point AnatQC at. If 
+you select a `vNav` scan, AnatQC reports that it is a `vNav`, and exits without 
+doing any work and without an error. Select the `T1w` scan instead and its 
+`vNav` will be picked up along with it.
 
 ### Running the pipeline
 To launch the AnatQC pipeline from within XNAT, you should use the 
@@ -120,6 +244,10 @@ there's a corresponding `MOVE` scan, that scan will also be processed
 | `#T1w_001` | 1   |
 | `#T1w_002` | 2   |
 | `#T1w_999` | 999 |
+
+If you are [typing your scans][Typing your scans] rather than tagging them, or 
+your tags carry no numeric component, `run` refers to the order in which the 
+`T1w` scans appear within the session instead, starting at `1`.
 
 ##### subtasks
 You can use `subtasks` to enable and disable various processing stages of 
@@ -299,6 +427,9 @@ Clicking on any of these files will download the file
 [XNAT Scans API]: https://wiki.xnat.org/xnat-api/image-session-scans-api
 [Apptainer]: https://apptainer.org/
 [Tagging your scans]: #tagging-your-scans
+[Typing your scans]: #typing-your-scans
+[looking back]: #looking-back-for-a-vnav
+[configuration file]: #configuration-file
 [Container download]: ../admin#downloading-the-container
 [get]: #get
 [process]: #process

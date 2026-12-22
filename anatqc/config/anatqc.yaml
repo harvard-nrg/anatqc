@@ -1,15 +1,44 @@
 anatqc:
+  # number of scans to look back from a T1w scan to find its vNav
+  vnav_lookback: 2
+  # hashtags matched against the XNAT scan note field (--scan-selection note)
   tags:
     t1w:
       - .*(^|\s)#t1w(?P<run>_\d+)?(\s|$).*
     vnav:
       - .*(^|\s)#t1w_move(?P<run>_\d+)?(\s|$).*
+  # scan types matched against the XNAT scan type field. These select scans
+  # under --scan-selection type, and under either scan selection they also
+  # build the default scan type patterns used to refuse a scan passed to
+  # --scan, which --scan-type-pattern and --vnav-scan-type-pattern override.
+  types:
+    t1w:
+      - T1w_MPRvNav
+      - T1w_CSx6
+      - T1w_MEMPR_4e
+      - T1w_MEMPR
+    vnav:
+      - T1w_vNavs
   params:
     vnav:
-      syngo_MR_E11:
+      syngo MR E11:
         ABCD_T1w_MPR_vNav:
           min: 144
           max: 168
         PBN_T1w_MPR_vNav:
+          min: 136
+          max: 160
+      syngo MR XA30:
+        PBN_T1w_MPR_vNav:
+          min: 136
+          max: 160
+        SSBC_T1w_MPR_vNav:
+          min: 136
+          max: 160
+      syngo MR XA60:
+        PBN_T1w_MPR_vNav:
+          min: 136
+          max: 160
+        ADAPT_T1w_MPR_vNav:
           min: 136
           max: 160

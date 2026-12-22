@@ -1,0 +1,46 @@
+[build-system]
+requires = ["hatchling >= 1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "AnatQC"
+dynamic = ["version"]
+description = "Anatomical QC"
+readme = "README.md"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Neuroinformatics Research Group", email = "info@neuroinfo.org" }
+]
+requires-python = ">= 3.8"
+dependencies = [
+    "yaxil >= 0.9.3",
+    "selfie >= 0.3.0",
+    "executors",
+    "morphometry >= 0.4.0",
+    "vnav >= 0.7.0",
+    "pyarrow"
+]
+
+[project.urls]
+Homepage = "https://github.com/harvard-nrg/anatqc"
+
+[project.scripts]
+"anatQC.py" = "anatqc.cli.anatqc:main"
+
+[project.optional-dependencies]
+docs = [
+    "mkdocs",
+    "mkdocs-material"
+]
+
+# the version is read from anatqc/__version__.py so that anatqc.version() and
+# the installed distribution metadata can never disagree
+[tool.hatch.version]
+path = "anatqc/__version__.py"
+
+# listing the top level package pulls in every sub package, and every non
+# python file within them e.g., config/anatqc.yaml and tasks/fs-mock.tar.gz
+[tool.hatch.build]
+packages = [
+    "anatqc"
+]

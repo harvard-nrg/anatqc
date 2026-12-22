@@ -36,9 +36,9 @@ class FsLicenseError(Exception):
     pass
 
 class Task(tasks.BaseTask):
-    def __init__(self, infile, outdir, tempdir=None, pipenv=None):
+    def __init__(self, infile, outdir, tempdir=None, venv=None):
         self._infile = infile
-        super().__init__(outdir, tempdir, pipenv)
+        super().__init__(outdir, tempdir, venv)
 
     def build(self):
         steps = [
@@ -71,9 +71,9 @@ class Task(tasks.BaseTask):
             cmd.extend([
                 '--scratch-dir', self._tempdir
             ])
-        if self._pipenv:
-            os.chdir(self._pipenv)
-            cmd[:0] = ['pipenv', 'run']
+        if self._venv:
+            os.chdir(self._venv)
+            cmd[:0] = ['mamba', 'run', '-p', self._venv]
         logdir = self.logdir()
         # copy json sidecar into output logs directory
         sidecar = BIDS.sidecar_for_image(self._infile)

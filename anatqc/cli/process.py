@@ -79,6 +79,7 @@ def do(args):
         indir = os.path.join(*source) + '.dicom'
         vnav_outdir = B.derivatives_dir('anatqc-vnav')
         vnav_outdir = os.path.join(vnav_outdir, 'anat', source[1])
+        logger.info('building vnav task')
         task = vnav.Task(
             indir,
             vnav_outdir,
@@ -99,8 +100,7 @@ def do(args):
             run=args.run,
             bids=args.bids_dir,
             outdir=mriqc_outdir,
-            tempdir=tempfile.gettempdir(),
-            pipenv='/sw/apps/mriqc'
+            tempdir=tempfile.gettempdir()
         )
         os.environ['OPENBLAS_NUM_THREADS'] = '1'
         logger.info(json.dumps(task.command, indent=1))

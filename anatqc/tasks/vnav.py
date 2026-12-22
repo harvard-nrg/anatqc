@@ -11,11 +11,11 @@ from anatqc.bids import BIDS
 logger = logging.getLogger(__name__)
 
 class Task(tasks.BaseTask):
-    def __init__(self, infile, outdir, tr, tempdir=None, pipenv=None):
+    def __init__(self, infile, outdir, tr, tempdir=None, venv=None):
         self._infile = infile
         self._tr = tr
         self.job = None
-        super().__init__(outdir, tempdir, pipenv)
+        super().__init__(outdir, tempdir, venv)
 
     def build(self):
         cmd = [
@@ -30,15 +30,14 @@ class Task(tasks.BaseTask):
             '--plot',
             '--output-dir', self._outdir
         ]
-        if self._pipenv:
-            os.chdir(self._pipenv)
-            cmd[:0] = ['pipenv', 'run']
+        if self._venv:
+            os.chdir(self._venv)
+            cmd[:0] = ['mamba', 'run', '-p', self._venv]
         # copy json sidecar into output logs directory
         image = self._infile.replace('sourcedata', '')
         sidecar = BIDS.sidecar_for_image(image)
-        sidecar = sidecar.replace('_T1vnav', '_split-1_T1vnav')
-        if not os.path.exists(sidecar):
-            logger.debug('file not found %s', sidecar)
+        sidecar = BIDS.first_split(sidecar)
+        if not sidecar:
             return
         logdir = self.logdir()
         destination = os.path.join(logdir, os.path.basename(sidecar))

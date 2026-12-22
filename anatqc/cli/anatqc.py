@@ -4,6 +4,7 @@ import anatqc
 import logging
 import argparse as ap
 import anatqc.cli as cli
+import anatqc.scans as scans
 import anatqc.config as config
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,22 @@ def main():
         help='XNAT Project name')
     parser_get.add_argument('--bids-dir', required=True,
         help='Output BIDS directory')
+    parser_get.add_argument('--scan-selection', default=scans.NOTE,
+        choices=scans.SELECTIONS,
+        help='Find scans using XNAT scan notes or XNAT scan types')
+    parser_get.add_argument('--scan-type-pattern',
+        help='Refuse any scan whose XNAT scan type matches neither this '
+             'regular expression nor --vnav-scan-type-pattern '
+             '(default: derived from anatqc:types:t1w)')
+    parser_get.add_argument('--vnav-scan-type-pattern',
+        help='Regular expression matching vNav XNAT scan types '
+             '(default: derived from anatqc:types:vnav)')
+    group_get = parser_get.add_mutually_exclusive_group()
+    group_get.add_argument('--run', type=int,
+        help='Ordinal T1w run number (the XNAT scan number is resolved)')
+    group_get.add_argument('--scan',
+        help='XNAT scan number of a T1w scan (the ordinal T1w run number is '
+             'resolved)')
     parser_get.add_argument('--xnat-alias',
         help='YAXIL authentication alias')
     parser_get.add_argument('--xnat-host',
@@ -81,8 +98,22 @@ def main():
         help='XNAT Project name')
     parser_tandem.add_argument('--bids-dir', required=True,
         help='Output BIDS directory')
-    parser_tandem.add_argument('--run', default=1, type=int,
-        help='BIDS run')
+    parser_tandem.add_argument('--scan-selection', default=scans.NOTE,
+        choices=scans.SELECTIONS,
+        help='Find scans using XNAT scan notes or XNAT scan types')
+    parser_tandem.add_argument('--scan-type-pattern',
+        help='Refuse any scan whose XNAT scan type matches neither this '
+             'regular expression nor --vnav-scan-type-pattern '
+             '(default: derived from anatqc:types:t1w)')
+    parser_tandem.add_argument('--vnav-scan-type-pattern',
+        help='Regular expression matching vNav XNAT scan types '
+             '(default: derived from anatqc:types:vnav)')
+    group_tandem = parser_tandem.add_mutually_exclusive_group(required=True)
+    group_tandem.add_argument('--run', type=int,
+        help='Ordinal T1w run number (the XNAT scan number is resolved)')
+    group_tandem.add_argument('--scan',
+        help='XNAT scan number of a T1w scan (the ordinal T1w run number is '
+             'resolved)')
     parser_tandem.add_argument('--partition', default='default',
         help='Job scheduler partition')
     parser_tandem.add_argument('--scheduler', default=None,

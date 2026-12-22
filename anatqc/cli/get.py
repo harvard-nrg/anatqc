@@ -1,5 +1,4 @@
 import os
-import re
 import sys
 import json
 import yaml
@@ -7,7 +6,7 @@ import yaxil
 import logging
 import argparse as ap
 import subprocess as sp
-import collections as col
+import anatqc.scans
 
 logger = logging.getLogger(__name__)
 
@@ -29,24 +28,47 @@ def do(args):
 
     conf = yaml.safe_load(open(args.config))
 
-    # query T1w and vNav scans from XNAT
+    # query T1w and vNav scans from XNAT, refusing any scan whose scan type is
+    # neither a T1w nor a vNav scan type
+    scan_type_pattern,vnav_scan_type_pattern = anatqc.scans.patterns(args, conf)
     with yaxil.session(auth) as ses:
-        scans = col.defaultdict(dict)
-        for scan in ses.scans(label=args.label, project=args.project):
-            note = scan['note']
-            move_match = match(note, conf['anatqc']['tags']['vnav'])
-            anat_match = match(note, conf['anatqc']['tags']['t1w'])
-            if move_match:
-                run = move_match.group('run')
-                run = re.sub('[^0-9]', '', run or '1')
-                scans[run]['move'] = scan['id']
-            if anat_match:
-                run = anat_match.group('run')
-                run = re.sub('[^0-9]', '', run or '1')
-                scans[run]['anat'] = scan['id']
+        scans,refused,_ = anatqc.scans.find(
+            ses,
+            args.label,
+            project=args.project,
+            conf=conf,
+            selection=args.scan_selection,
+            scan_type_pattern=scan_type_pattern,
+            vnav_scan_type_pattern=vnav_scan_type_pattern
+        )
     logger.info(json.dumps(scans, indent=2))
 
-    for run,scansr in scans.items():
+    # resolve --run to a scan number, or --scan to an ordinal run number, or
+    # fall back to every T1w run if neither was supplied
+    if args.run is not None or args.scan is not None:
+        # a refused scan type or a vNav scan is not an error, there is just no
+        # work to do
+        if (anatqc.scans.refused_scan(args.scan, refused) or
+                anatqc.scans.vnav_scan(args.scan, scans)):
+            logger.info(
+                'skipping scan %s of session %s, nothing will be '
+                'downloaded, exiting without error',
+                args.scan,
+                args.label
+            )
+            return
+        run,scansr = anatqc.scans.resolve(
+            scans,
+            run=args.run,
+            scan=args.scan
+        )
+        args.run = run
+        args.scan = scansr.get('anat')
+        selected = {run: scansr}
+    else:
+        selected = scans
+
+    for run,scansr in selected.items():
         if 'anat' in scansr:
             logger.info('getting anat run=%s, scan=%s', run, scansr['anat'])
             get_anat(args, auth, run, scansr['anat'], verbose=args.verbose)
@@ -124,10 +146,4 @@ def get_anat(args, auth, run, scan, verbose=False):
     if not args.dry_run:
         sp.check_output(cmd, input=config.encode('utf-8'))
 
-def match(note, patterns):
-    for pattern in patterns:
-        m = re.match(pattern, note, flags=re.IGNORECASE)
-        if m:
-            return m
-    return None
 
